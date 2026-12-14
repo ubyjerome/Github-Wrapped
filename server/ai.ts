@@ -6,27 +6,23 @@ import { errors } from "./errors";
 const DEFAULT_MODEL = "gpt-5.4-mini";
 
 interface GatewayConfig {
-  apiKey: string;
-  baseURL: string;
   model: string;
 }
 
-const OPENROUTER_DEFAULT_BASE_URL = "https://openrouter.ai/api/v1";
-
 function readGatewayConfig(env: NodeJS.ProcessEnv): GatewayConfig {
-  const apiKey = env.OPENAI_API_KEY || env.OPENROUTER_API_KEY;
-  const baseURL =
-    env.OPENAI_BASE_URL ||
-    env.OPENROUTER_BASE_URL ||
-    (env.OPENROUTER_API_KEY ? OPENROUTER_DEFAULT_BASE_URL : undefined);
-  if (!apiKey || !baseURL) {
+  // Netlify AI Gateway injects OPENAI_API_KEY and OPENAI_BASE_URL into
+  // Netlify Functions, with the base URL routing requests through the
+  // gateway. Do not set your own values for these variables on Netlify,
+  // because Netlify does not override values you set yourself.
+  // See https://docs.netlify.com/build/ai-gateway/overview
+  if (!env.OPENAI_API_KEY || !env.OPENAI_BASE_URL) {
     console.error(
-      "[github-wrapped] AI Gateway environment is missing. OPENAI_API_KEY and OPENAI_BASE_URL are injected automatically by Netlify and the Netlify Vite plugin. Locally, deploy the project once or provide a provider key.",
+      "[github-wrapped] AI Gateway environment is missing. OPENAI_API_KEY and OPENAI_BASE_URL are injected automatically by Netlify AI Gateway in Netlify Functions, and locally by the Netlify Vite plugin when the project is linked to a Netlify site that has had a production deploy.",
     );
     throw errors.aiUnavailable();
   }
-  const model = env.AI_MODEL || env.OPENROUTER_MODEL || DEFAULT_MODEL;
-  return { apiKey, baseURL, model };
+  const model = env.AI_MODEL || DEFAULT_MODEL;
+  return { model };
 }
 
 function statsForPrompt(stats: RecapStats): Record<string, unknown> {
@@ -79,7 +75,10 @@ async function requestPersona(
   system: string,
   userPrompt: string,
 ): Promise<unknown> {
-  const client = new OpenAI({ apiKey: config.apiKey, baseURL: config.baseURL });
+  // No arguments: the official OpenAI client reads the OPENAI_API_KEY and
+  // OPENAI_BASE_URL that Netlify AI Gateway injects, so the request goes
+  // through the gateway instead of directly to a provider.
+  const client = new OpenAI();
   const completion = await client.chat.completions.create({
     model: config.model,
     temperature: 0.8,

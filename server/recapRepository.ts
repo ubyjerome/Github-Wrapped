@@ -1,42 +1,52 @@
 import type { Recap } from "../shared/recap";
 
-export interface QueryResult<T> {
-  rows: T[];
+/**
+ * The subset of the Netlify Blobs store API this repository uses.
+ * The real store comes from getStore("recaps") in ./recapStore.
+ * See https://docs.netlify.com/build/data-and-storage/netlify-blobs/
+ */
+export interface RecapStore {
+  get(key: string, options: { type: "json" }): Promise<unknown>;
+  setJSON(
+    key: string,
+    value: unknown,
+    options?: { onlyIfNew?: boolean },
+  ): Promise<{ modified: boolean; etag?: string }>;
+  delete(key: string): Promise<void>;
 }
 
-export interface QueryRunner {
-  query<T = unknown>(sql: string, params?: unknown[]): Promise<QueryResult<T>>;
-}
-
-interface RecapRow {
+interface RecapIndexEntry {
   slug: string;
-  username: string;
-  year: number;
-  avatar_url: string | null;
-  display_name: string | null;
-  stats: unknown;
-  persona: unknown;
-  persona_name: string;
-  story: string;
-  persona_reasons: unknown;
-  created_at: Date | string;
 }
 
-function rowToRecap(row: RecapRow): Recap {
-  return {
-    slug: row.slug,
-    username: row.username,
-    year: row.year,
-    avatarUrl: row.avatar_url,
-    displayName: row.display_name,
-    stats: row.stats as Recap["stats"],
-    persona: {
-      personaName: row.persona_name,
-      story: row.story,
-      personaReasons: row.persona_reasons as string[],
-    },
-    createdAt: new Date(row.created_at).toISOString(),
-  };
+function indexKey(username: string, year: number): string {
+  return `by-username-year:${username.toLowerCase()}:${year}`;
+}
+
+function isRecap(value: unknown): value is Recap {
+  if (typeof value !== "object" || value === null) return false;
+  const recap = value as Partial<Recap>;
+  return (
+    typeof recap.slug === "string" &&
+    typeof recap.username === "string" &&
+    typeof recap.year === "number" &&
+    typeof recap.createdAt === "string" &&
+    typeof recap.stats === "object" &&
+    recap.stats !== null &&
+    typeof recap.persona === "object" &&
+    recap.persona !== null &&
+    typeof recap.persona.personaName === "string" &&
+    typeof recap.persona.story === "string" &&
+    Array.isArray(recap.persona.personaReasons)
+  );
+}
+
+function isIndexEntry(value: unknown): value is RecapIndexEntry {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as Partial<RecapIndexEntry>).slug === "string"
+  );
 }
 
 const ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
@@ -50,43 +60,41 @@ export function makeSlug(random: () => number = Math.random): string {
 }
 
 export class RecapRepository {
-  constructor(private readonly db: QueryRunner) {}
+  constructor(private readonly store: RecapStore) {}
 
   async findByUsernameAndYear(username: string, year: number): Promise<Recap | null> {
-    const { rows } = await this.db.query<RecapRow>(
-      `SELECT * FROM recaps WHERE lower(username) = lower($1) AND year = $2 LIMIT 1`,
-      [username, year],
-    );
-    return rows[0] ? rowToRecap(rows[0]) : null;
+    const entry = await this.store.get(indexKey(username, year), { type: "json" });
+    if (!isIndexEntry(entry)) return null;
+    return this.findBySlug(entry.slug);
   }
 
   async findBySlug(slug: string): Promise<Recap | null> {
-    const { rows } = await this.db.query<RecapRow>(`SELECT * FROM recaps WHERE slug = $1 LIMIT 1`, [
-      slug,
-    ]);
-    return rows[0] ? rowToRecap(rows[0]) : null;
+    const recap = await this.store.get(slug, { type: "json" });
+    return isRecap(recap) ? recap : null;
   }
 
   async insert(recap: Recap): Promise<Recap> {
-    const { rows } = await this.db.query<RecapRow>(
-      `INSERT INTO recaps
-        (slug, username, year, avatar_url, display_name, stats, persona, persona_name, story, persona_reasons)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-       ON CONFLICT (username, year) DO UPDATE SET username = recaps.username
-       RETURNING *`,
-      [
-        recap.slug,
-        recap.username,
-        recap.year,
-        recap.avatarUrl,
-        recap.displayName,
-        JSON.stringify(recap.stats),
-        JSON.stringify(recap.persona),
-        recap.persona.personaName,
-        recap.persona.story,
-        JSON.stringify(recap.persona.personaReasons),
-      ],
+    const existing = await this.findByUsernameAndYear(recap.username, recap.year);
+    if (existing) return existing;
+
+    await this.store.setJSON(recap.slug, recap);
+
+    // Claim the username and year index only if nobody else has. If a
+    // concurrent request won the race, return its recap and remove ours,
+    // matching the old unique constraint on (username, year).
+    const claim = await this.store.setJSON(
+      indexKey(recap.username, recap.year),
+      { slug: recap.slug } satisfies RecapIndexEntry,
+      { onlyIfNew: true },
     );
-    return rowToRecap(rows[0]);
+    if (!claim.modified) {
+      const winner = await this.findByUsernameAndYear(recap.username, recap.year);
+      if (winner && winner.slug !== recap.slug) {
+        await this.store.delete(recap.slug);
+        return winner;
+      }
+    }
+
+    return recap;
   }
 }

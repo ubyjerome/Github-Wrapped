@@ -66,7 +66,7 @@ export const errors = {
   databaseUnavailable: () =>
     new AppError(
       ERROR_CODES.DATABASE_UNAVAILABLE,
-      "Recap storage is not configured on this server. Set NETLIFY_DB_URL or run through Netlify.",
+      "Recap storage is not configured on this server. Run through Netlify so Netlify Blobs is available.",
       503,
     ),
   internal: (detail?: string) =>

@@ -120,35 +120,62 @@ describe("makeSlug", () => {
 });
 
 describe("RecapRepository", () => {
-  it("queries by slug and maps the row into a recap", async () => {
-    const row = {
-      slug: "abcd1234",
-      username: "octocat",
-      year: 2026,
-      avatar_url: null,
-      display_name: null,
-      stats: sampleRecap().stats,
-      persona: sampleRecap().persona,
-      persona_name: "The Early Bird",
-      story: "One. Two. Three. Four.",
-      persona_reasons: ["a", "b", "c"],
-      created_at: new Date("2026-12-14T00:00:00Z"),
+  function fakeStore() {
+    const data = new Map<string, unknown>();
+    return {
+      data,
+      get: vi.fn(async (key: string) => data.get(key) ?? null),
+      setJSON: vi.fn(async (key: string, value: unknown, options?: { onlyIfNew?: boolean }) => {
+        if (options?.onlyIfNew && data.has(key)) return { modified: false };
+        data.set(key, value);
+        return { modified: true };
+      }),
+      delete: vi.fn(async (key: string) => {
+        data.delete(key);
+      }),
     };
-    const db = { query: vi.fn().mockResolvedValue({ rows: [row] }) };
-    const repo = new RecapRepository(db);
+  }
+
+  it("reads a recap by slug from the store as JSON", async () => {
+    const store = fakeStore();
+    store.data.set("abcd1234", sampleRecap());
+    const repo = new RecapRepository(store);
 
     const recap = await repo.findBySlug("abcd1234");
 
-    expect(db.query).toHaveBeenCalledWith(expect.stringContaining("WHERE slug = $1"), [
-      "abcd1234",
-    ]);
+    expect(store.get).toHaveBeenCalledWith("abcd1234", { type: "json" });
     expect(recap?.persona.personaName).toBe("The Early Bird");
     expect(recap?.createdAt).toBe("2026-12-14T00:00:00.000Z");
   });
 
   it("returns null when nothing matches", async () => {
-    const db = { query: vi.fn().mockResolvedValue({ rows: [] }) };
-    const repo = new RecapRepository(db);
+    const repo = new RecapRepository(fakeStore());
     expect(await repo.findBySlug("zzzzzzzz")).toBeNull();
+    expect(await repo.findByUsernameAndYear("octocat", 2026)).toBeNull();
+  });
+
+  it("stores by slug and finds the recap again by username and year", async () => {
+    const store = fakeStore();
+    const repo = new RecapRepository(store);
+    const recap = sampleRecap();
+
+    const inserted = await repo.insert(recap);
+
+    expect(inserted).toBe(recap);
+    expect(store.setJSON).toHaveBeenCalledWith("abcd1234", recap);
+    expect(await repo.findByUsernameAndYear("OctoCat", 2026)).toEqual(recap);
+  });
+
+  it("returns the existing recap instead of overwriting the cache entry", async () => {
+    const store = fakeStore();
+    const repo = new RecapRepository(store);
+    const first = sampleRecap();
+    await repo.insert(first);
+
+    const second = { ...sampleRecap(), slug: "wxyz9876" };
+    const result = await repo.insert(second);
+
+    expect(result.slug).toBe("abcd1234");
+    expect(store.data.has("wxyz9876")).toBe(false);
   });
 });

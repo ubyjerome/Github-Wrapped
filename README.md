@@ -4,14 +4,14 @@ A mobile-first web app that turns a GitHub user's year into a short, animated, s
 
 - **Frontend:** React, Vite, TypeScript, Tailwind CSS v4, React Router (BrowserRouter)
 - **Backend:** Netlify Functions (TypeScript)
-- **AI:** Netlify AI Gateway (the OpenRouter model from `.env`, or any Gateway model)
-- **Storage:** Netlify Database (Postgres)
+- **AI:** Netlify AI Gateway, called with the official OpenAI client (`openai` package) and a directly served Gateway model. See https://docs.netlify.com/build/ai-gateway/overview
+- **Storage:** Netlify Blobs (site-wide store named `recaps`). See https://docs.netlify.com/build/data-and-storage/netlify-blobs/
 
 ## How it works
 
-1. The home page sends `POST /api/recaps` with a username and year.
-2. The function checks Netlify Database for a cached recap for that username and year. If one exists, it returns its slug immediately.
-3. Otherwise it fetches the year's data from the GitHub GraphQL API, computes deterministic stats in code, asks the AI Gateway for a persona and story as JSON, validates that JSON, and stores the recap.
+1. The home page sends `POST /api/recaps` with a username.
+2. The function checks Netlify Blobs for a cached recap for that username and the current year, using an index entry keyed by username and year. If one exists, it returns its slug immediately.
+3. Otherwise it fetches the rolling year of data from the GitHub GraphQL API, computes deterministic stats in code, asks Netlify AI Gateway for a persona and story as JSON, validates that JSON, and stores the recap in Netlify Blobs under its slug.
 4. The browser opens `/r/:slug`, which loads the stored recap with `GET /api/recaps/:slug`. That endpoint never calls GitHub or the AI.
 
 If the AI call fails or returns invalid output twice, the recap is not created or shown.
@@ -28,13 +28,14 @@ cp .env.example .env
 
 | Variable | Where | Purpose |
 | --- | --- | --- |
-| `GITHUB_TOKEN` | server only | Fine-grained GitHub token with read access to public data (a classic token with `read:user` also works). `GITHUB_FG_TOKEN` is accepted as a fallback name. |
-| `OPENAI_API_KEY`, `OPENAI_BASE_URL` | server only | Injected automatically by Netlify AI Gateway in production and by the Netlify Vite plugin when the project is linked. |
-| `OPENROUTER_API_KEY`, `OPENROUTER_BASE_URL` | server only | Alternative provider pair. If only `OPENROUTER_API_KEY` is set, the code defaults the base URL to `https://openrouter.ai/api/v1`. |
-| `AI_MODEL` (or `OPENROUTER_MODEL`) | server only | Model id used for the persona. Defaults to `gpt-5.4-mini`. |
-| `NETLIFY_DB_URL` | server only | Injected automatically by Netlify, and locally by the Netlify Vite plugin. |
+| `GITHUB_TOKEN` or `GITHUB_FG_TOKEN` | server only | Fine-grained GitHub token with read access to public data (a classic token with `read:user` also works). Set one of the two names. |
+| `OPENAI_API_KEY`, `OPENAI_BASE_URL` | server only | Injected automatically by Netlify AI Gateway into Netlify Functions, and locally by the Netlify Vite plugin when the project is linked. The OpenAI client reads them with no arguments, and the base URL routes the request through AI Gateway. Do not set your own values on Netlify, because Netlify does not override values you set yourself. |
+| `NETLIFY_AI_GATEWAY_KEY`, `NETLIFY_AI_GATEWAY_URL` | server only | Always injected by Netlify AI Gateway. Listed in `.env.example` for reference. The code does not need them because it uses the official OpenAI client. |
+| `AI_MODEL` | server only | Optional AI Gateway model id for the persona. Defaults to `gpt-5.4-mini`, which AI Gateway serves directly. |
 
-Never commit real values. `.env` is gitignored.
+Netlify Blobs needs no environment variables and no provisioning step. The `recaps` store is created automatically on first write, and the Netlify Vite plugin emulates it locally.
+
+Never commit real values. `.env` is gitignored, and every value in `.env.example` is empty.
 
 ### Local development
 
@@ -42,26 +43,18 @@ Never commit real values. `.env` is gitignored.
 npm run dev
 ```
 
-This runs the Vite dev server with the `@netlify/vite-plugin`, which emulates Netlify Functions, Netlify Database (a local Postgres), redirects, and AI Gateway environment injection. Open http://localhost:5173.
+This runs the Vite dev server with the `@netlify/vite-plugin`, which emulates Netlify Functions, Netlify Blobs, redirects, and AI Gateway environment injection. Open http://localhost:5173.
 
-Apply the database migration to the local database once (and after any migration change):
-
-```bash
-npx netlify-cli database migrations apply
-```
-
-> The local database lives in `.netlify/db`. If `npm run dev` was never started, run it once first so the local database is created.
-
-> Locally, AI Gateway variables are only injected when the project is linked to a Netlify site. Until then, set `OPENROUTER_API_KEY` (plus `OPENROUTER_MODEL`) or `OPENAI_API_KEY` and `OPENAI_BASE_URL` in `.env` to exercise the AI step.
+> Locally, AI Gateway variables are only injected when the project is linked to a Netlify site that has had at least one production deploy. Until then the persona step returns an AI unavailable error, while the rest of the pipeline can still be exercised with the tests.
 
 ### Testing with a public username
 
-Try `octocat`, `torvalds`, or any public profile. The year defaults to the current year and can be changed on the home page. A recap is cached per username and year, so re-running the same pair returns the saved result instantly.
+Try `octocat`, `torvalds`, or any public profile. A recap is cached per username and year, so re-running the same pair returns the saved result instantly.
 
 ## Testing
 
 ```bash
-npm test        # vitest: stats, validator, AI retry, cached endpoint
+npm test        # vitest: stats, validator, AI retry, cached endpoint, Blobs repository
 npm run typecheck
 npm run build
 ```
@@ -69,17 +62,18 @@ npm run build
 ## Deploying
 
 1. Push the project to a Git repository and link it in Netlify (or run `netlify init`).
-2. Build command `npm run build`, publish directory `client/dist`, functions directory `netlify/functions`. These are already set in `netlify.toml`.
-3. Create the database in the Netlify UI (**Data & Storage > Database**) or with `netlify database init`. The migration in `netlify/database/migrations` is applied automatically on deploy.
-4. Set `GITHUB_TOKEN` in the site environment variables. AI Gateway and Database variables are injected automatically.
-5. Deploy. The first production deploy is required before AI Gateway activates.
+2. Build command `npm run build`, publish directory `client/dist`, functions directory `netlify/functions`. These are already set in `netlify.toml`, along with the `/api/*`, `/r/*`, and `/*` redirects in that order.
+3. Set `GITHUB_TOKEN` (or `GITHUB_FG_TOKEN`) in the site environment variables. Do not set `OPENAI_API_KEY` or `OPENAI_BASE_URL` yourself, so Netlify AI Gateway can inject its own values.
+4. Deploy. The first production deploy is required before AI Gateway activates, so generate the first recap after that deploy completes.
+
+There is no database to create. An earlier version used a SQL table for recaps. That migration is kept for reference in `docs/archive/` and is not applied anywhere.
 
 ## Project layout
 
 ```
 client/            React app (src/, public/)
+docs/archive/      Archived SQL migration, not applied
 netlify/functions/ POST /api/recaps, GET /api/recaps/:slug
-netlify/database/  SQL migrations
-server/            GitHub, stats, AI, repository, pipeline
+server/            GitHub, stats, AI Gateway persona, Blobs repository, pipeline
 shared/            Recap types and the persona JSON validator
 ```

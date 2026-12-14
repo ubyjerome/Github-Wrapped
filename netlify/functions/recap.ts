@@ -1,7 +1,6 @@
 import type { Config, Context } from "@netlify/functions";
 import { AppError, errors } from "../../server/errors";
-import { getQueryRunner } from "../../server/db";
-import { RecapRepository } from "../../server/recapRepository";
+import { getRecapRepository } from "../../server/recapStore";
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -32,9 +31,9 @@ export default async (req: Request, context: Context): Promise<Response> => {
   try {
     let repository;
     try {
-      repository = new RecapRepository(getQueryRunner());
+      repository = getRecapRepository();
     } catch (error) {
-      console.error("[github-wrapped] Netlify Database is not configured:", error);
+      console.error("[github-wrapped] Netlify Blobs is not configured:", error);
       throw errors.databaseUnavailable();
     }
 

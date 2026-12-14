@@ -9,11 +9,10 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest",
-    "db:migrate": "netlify database migrations apply"
+    "test:watch": "vitest"
   },
   "dependencies": {
-    "@netlify/database": "^2.0.4",
+    "@netlify/blobs": "^11.1.13",
     "lucide-react": "^1.91.0",
     "openai": "^7.74.0",
     "react": "^19.3.1",
