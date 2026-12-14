@@ -12,6 +12,7 @@ export interface RepoCommits {
 }
 
 export interface MonthBucket {
+  key: string;
   month: number;
   label: string;
   contributions: number;
@@ -64,7 +65,6 @@ export interface ApiErrorBody {
 
 export const ERROR_CODES = {
   INVALID_USERNAME: "INVALID_USERNAME",
-  INVALID_YEAR: "INVALID_YEAR",
   USER_NOT_FOUND: "USER_NOT_FOUND",
   GITHUB_RATE_LIMIT: "GITHUB_RATE_LIMIT",
   GITHUB_PRIVATE_PROFILE: "GITHUB_PRIVATE_PROFILE",

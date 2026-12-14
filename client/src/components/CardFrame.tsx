@@ -8,7 +8,7 @@ interface CardFrameProps {
   index: number;
   total: number;
   labels: string[];
-  year: number;
+  period: string;
   onClose: () => void;
   onBack: () => void;
   children: ReactNode;
@@ -19,7 +19,7 @@ export default function CardFrame({
   index,
   total,
   labels,
-  year,
+  period,
   onClose,
   onBack,
   children,
@@ -43,7 +43,7 @@ export default function CardFrame({
             className="rounded-full px-3 py-1 text-xs font-extrabold"
             style={{ backgroundColor: theme.chip }}
           >
-            Recap {year}
+            {period}
           </span>
         </div>
       </header>

@@ -22,11 +22,11 @@ async function readError(response: Response): Promise<ApiError> {
   return new ApiError("UNKNOWN", `Request failed with status ${response.status}.`);
 }
 
-export async function createRecap(username: string, year?: number): Promise<{ slug: string }> {
+export async function createRecap(username: string): Promise<{ slug: string }> {
   const response = await fetch("/api/recaps", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username, year }),
+    body: JSON.stringify({ username }),
   });
   if (!response.ok) throw await readError(response);
   return (await response.json()) as { slug: string };

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import SolidBackground from "../components/SolidBackground";
@@ -27,16 +27,11 @@ const FRIENDLY_ERRORS: Record<string, string> = {
 export default function HomePage() {
   const navigate = useNavigate();
   const [username, setUsername] = useState("");
-  const [year, setYear] = useState(new Date().getFullYear());
   const [loading, setLoading] = useState(false);
   const [step, setStep] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   const theme = HOME_THEME;
-  const years = useMemo(() => {
-    const current = new Date().getFullYear();
-    return Array.from({ length: 6 }, (_, offset) => current - offset);
-  }, []);
 
   useEffect(() => {
     if (!loading) return;
@@ -58,7 +53,7 @@ export default function HomePage() {
     setLoading(true);
     setStep(0);
     try {
-      const { slug } = await createRecap(trimmed, year);
+      const { slug } = await createRecap(trimmed);
       navigate(`/r/${slug}`);
     } catch (caught) {
       const code = caught instanceof ApiError ? caught.code : "UNKNOWN";
@@ -110,7 +105,7 @@ export default function HomePage() {
           className="rounded-full px-3 py-1 text-xs font-extrabold"
           style={{ backgroundColor: theme.chip }}
         >
-          Recap {year}
+          Past 12 months
         </span>
       </div>
 
@@ -142,23 +137,6 @@ export default function HomePage() {
             className="min-h-12 w-full rounded-full bg-white px-5 text-base font-bold text-[#111111] placeholder:text-[#777777] focus:outline-none focus:ring-4"
             style={{ ["--tw-ring-color" as string]: theme.accent }}
           />
-          <label htmlFor="year" className="mt-1 text-sm font-extrabold">
-            Year
-          </label>
-          <select
-            id="year"
-            value={year}
-            onChange={(event) => setYear(Number(event.target.value))}
-            className="min-h-12 w-full appearance-none rounded-full bg-white px-5 text-base font-bold text-[#111111] focus:outline-none focus:ring-4"
-            style={{ ["--tw-ring-color" as string]: theme.accent }}
-          >
-            {years.map((option) => (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            ))}
-          </select>
-
           {error ? (
             <p
               role="alert"

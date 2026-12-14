@@ -134,11 +134,11 @@ async function graphql<T>(
   return body;
 }
 
-export async function fetchGitHubYear(
+export async function fetchGitHubWindow(
   username: string,
-  year: number,
+  from: Date,
+  to: Date,
   env: NodeJS.ProcessEnv = process.env,
-  now: Date = new Date(),
 ): Promise<GitHubYearData> {
   const token = readToken(env);
   if (!token) {
@@ -148,15 +148,10 @@ export async function fetchGitHubYear(
     throw errors.githubUnauthorized();
   }
 
-  const from = `${year}-01-01T00:00:00Z`;
-  const endOfYear = new Date(Date.UTC(year + 1, 0, 1));
-  const isCurrentYear = now.getUTCFullYear() === year;
-  const to = isCurrentYear ? now.toISOString() : endOfYear.toISOString().replace(".000Z", "Z");
-
-  let body = await graphql<{ user: GitHubProfile | null }>(token, YEAR_QUERY, {
+  const body = await graphql<{ user: GitHubProfile | null }>(token, YEAR_QUERY, {
     login: username,
-    from,
-    to,
+    from: from.toISOString(),
+    to: to.toISOString(),
   });
 
   if (!body.data?.user) {
@@ -176,7 +171,7 @@ export async function fetchGitHubYear(
   const days: CalendarDay[] = collection.contributionCalendar.weeks.flatMap(
     (week) => week.contributionDays,
   );
-  const calendarStart = days[0]?.date ?? `${year}-01-01`;
+  const calendarStart = days[0]?.date ?? from.toISOString().slice(0, 10);
 
   const repoCommits: RawRepoCommits[] = collection.commitContributionsByRepository.map(
     (entry) => ({

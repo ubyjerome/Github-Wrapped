@@ -19,8 +19,6 @@ export const errors = {
       "That does not look like a GitHub username. Use letters, numbers, and single hyphens.",
       400,
     ),
-  invalidYear: () =>
-    new AppError(ERROR_CODES.INVALID_YEAR, "Pick a year between 2008 and the current year.", 400),
   userNotFound: (username: string) =>
     new AppError(
       ERROR_CODES.USER_NOT_FOUND,

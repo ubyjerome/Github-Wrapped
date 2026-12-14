@@ -52,7 +52,7 @@ export function MonthSlide({ stats, accent }: SlideProps) {
       <div className="mt-7 flex h-36 w-full items-end justify-between gap-1">
         {stats.monthlyContributions.map((month) => {
           const height = Math.round((month.contributions / peak) * 100);
-          const isPeak = busiest?.month === month.month;
+          const isPeak = busiest?.key === month.key;
           return (
             <div key={month.month} className="flex flex-1 flex-col items-center gap-1">
               <div className="flex h-28 w-full items-end">

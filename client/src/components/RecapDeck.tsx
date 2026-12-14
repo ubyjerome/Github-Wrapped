@@ -192,7 +192,7 @@ export default function RecapDeck({ recap }: { recap: Recap }) {
             index={index}
             total={total}
             labels={cards.map((card) => card.label)}
-            year={recap.year}
+            period="Past 12 months"
             onClose={() => navigate("/")}
             onBack={() => go(index - 1)}
           >

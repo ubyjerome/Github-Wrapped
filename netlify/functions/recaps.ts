@@ -2,7 +2,7 @@ import type { Config } from "@netlify/functions";
 import { AppError, errors } from "../../server/errors";
 import { getQueryRunner } from "../../server/db";
 import { RecapRepository } from "../../server/recapRepository";
-import { createRecap, normalizeUsername, normalizeYear } from "../../server/pipeline";
+import { createRecap, normalizeUsername } from "../../server/pipeline";
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -25,17 +25,15 @@ export default async (req: Request): Promise<Response> => {
     return json({ error: { code: "METHOD_NOT_ALLOWED", message: "Use POST." } }, 405);
   }
 
-  let body: { username?: unknown; year?: unknown };
+  let body: { username?: unknown };
   try {
-    body = (await req.json()) as { username?: unknown; year?: unknown };
+    body = (await req.json()) as { username?: unknown };
   } catch {
     return errorResponse(errors.invalidUsername());
   }
 
   try {
-    const now = new Date();
     const username = normalizeUsername(body.username);
-    const year = normalizeYear(body.year, now);
 
     let repository;
     try {
@@ -45,7 +43,7 @@ export default async (req: Request): Promise<Response> => {
       throw errors.databaseUnavailable();
     }
 
-    const recap = await createRecap({ username, year }, { repository });
+    const recap = await createRecap({ username }, { repository });
     return json({ slug: recap.slug, personaName: recap.persona.personaName }, 201);
   } catch (error) {
     return errorResponse(error);

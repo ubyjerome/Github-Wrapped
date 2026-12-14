@@ -47,18 +47,18 @@ describe("longestStreak", () => {
 });
 
 describe("busiest month", () => {
-  it("picks the month with the most contributions, ignoring other years", () => {
+  it("buckets days by calendar month in order and picks the loudest", () => {
     const days = [
-      ...calendar("2026-01-20", [1, 1, 1]),
+      ...calendar("2025-12-30", [1, 1, 1]), // Dec 30, Dec 31, Jan 1
       ...calendar("2026-03-01", [5, 5]),
-      ...calendar("2025-03-01", [100]),
     ];
-    const months = monthlyContributions(days, 2026);
+    const months = monthlyContributions(days);
+    expect(months.map((month) => month.key)).toEqual(["2025-12", "2026-01", "2026-03"]);
     expect(busiestMonth(months)).toMatchObject({ label: "March", contributions: 10 });
   });
 
   it("returns null when there is no activity", () => {
-    const months = monthlyContributions(calendar("2026-01-01", [0, 0, 0]), 2026);
+    const months = monthlyContributions(calendar("2026-01-01", [0, 0, 0]));
     expect(busiestMonth(months)).toBeNull();
   });
 });

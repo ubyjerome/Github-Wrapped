@@ -18,7 +18,7 @@ const stats: RecapStats = {
   totalContributions: 100,
   activeDays: 20,
   reposTouched: 3,
-  busiestMonth: { month: 2, label: "March", contributions: 40 },
+  busiestMonth: { key: "2026-03", month: 2, label: "March", contributions: 40 },
   monthlyContributions: [],
   busiestDay: { date: "2026-03-05", contributions: 12 },
   longestStreak: { days: 9, start: "2026-03-01", end: "2026-03-09" },

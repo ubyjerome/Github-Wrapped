@@ -90,18 +90,22 @@ export function activeDays(days: CalendarDay[]): number {
   return days.filter((day) => day.contributionCount > 0).length;
 }
 
-export function monthlyContributions(days: CalendarDay[], year: number): MonthBucket[] {
-  const buckets: MonthBucket[] = MONTH_LABELS.map((label, month) => ({
-    month,
-    label,
-    contributions: 0,
-  }));
+export function monthlyContributions(days: CalendarDay[]): MonthBucket[] {
+  const buckets = new Map<string, MonthBucket>();
   for (const day of days) {
     const date = toUtcDate(day.date);
-    if (date.getUTCFullYear() !== year) continue;
-    buckets[date.getUTCMonth()].contributions += day.contributionCount;
+    const month = date.getUTCMonth();
+    const key = `${date.getUTCFullYear()}-${String(month + 1).padStart(2, "0")}`;
+    const bucket = buckets.get(key) ?? {
+      key,
+      month,
+      label: MONTH_LABELS[month],
+      contributions: 0,
+    };
+    bucket.contributions += day.contributionCount;
+    buckets.set(key, bucket);
   }
-  return buckets;
+  return [...buckets.values()].sort((a, b) => a.key.localeCompare(b.key));
 }
 
 export function busiestMonth(months: MonthBucket[]): MonthBucket | null {
@@ -207,7 +211,7 @@ export function toWeeks(days: CalendarDay[], calendarStart: string): number[][] 
 }
 
 export function computeStats(input: RawRecapInput): RecapStats {
-  const months = monthlyContributions(input.calendarDays, input.year);
+  const months = monthlyContributions(input.calendarDays);
   return {
     year: input.year,
     totalContributions: input.totalContributions,

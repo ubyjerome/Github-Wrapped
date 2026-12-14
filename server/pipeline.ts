@@ -1,5 +1,5 @@
 import type { Recap } from "../shared/recap";
-import { fetchGitHubYear } from "./github";
+import { fetchGitHubWindow } from "./github";
 import { computeStats } from "./stats";
 import { generatePersona } from "./ai";
 import { makeSlug, RecapRepository } from "./recapRepository";
@@ -7,14 +7,13 @@ import { errors } from "./errors";
 
 export interface RecapDeps {
   repository: Pick<RecapRepository, "findByUsernameAndYear" | "insert">;
-  fetchGitHub?: typeof fetchGitHubYear;
+  fetchGitHub?: typeof fetchGitHubWindow;
   generatePersona?: typeof generatePersona;
   now?: () => Date;
 }
 
 export interface CreateRecapInput {
   username: string;
-  year: number;
 }
 
 export const USERNAME_PATTERN = /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/;
@@ -26,25 +25,27 @@ export function normalizeUsername(raw: unknown): string {
   return username;
 }
 
-export function normalizeYear(raw: unknown, now: Date): number {
-  const currentYear = now.getUTCFullYear();
-  if (raw === undefined || raw === null || raw === "") return currentYear;
-  const year = typeof raw === "number" ? raw : Number(raw);
-  if (!Number.isInteger(year) || year < 2008 || year > currentYear) throw errors.invalidYear();
-  return year;
+export function rollingWindow(now: Date): { from: Date; to: Date } {
+  const to = new Date(now);
+  const from = new Date(now);
+  from.setUTCFullYear(from.getUTCFullYear() - 1);
+  return { from, to };
 }
 
 export async function createRecap(input: CreateRecapInput, deps: RecapDeps): Promise<Recap> {
-  const cached = await deps.repository.findByUsernameAndYear(input.username, input.year);
+  const now = (deps.now ?? (() => new Date()))();
+  const { from, to } = rollingWindow(now);
+  const cacheYear = to.getUTCFullYear();
+
+  const cached = await deps.repository.findByUsernameAndYear(input.username, cacheYear);
   if (cached) return cached;
 
-  const fetchGitHub = deps.fetchGitHub ?? fetchGitHubYear;
+  const fetchGitHub = deps.fetchGitHub ?? fetchGitHubWindow;
   const writePersona = deps.generatePersona ?? generatePersona;
-  const now = (deps.now ?? (() => new Date()))();
 
-  const github = await fetchGitHub(input.username, input.year, process.env, now);
+  const github = await fetchGitHub(input.username, from, to, process.env);
   const stats = computeStats({
-    year: input.year,
+    year: cacheYear,
     calendarStart: github.calendarStart,
     calendarDays: github.calendarDays,
     totalContributions: github.totalContributions,
@@ -55,12 +56,12 @@ export async function createRecap(input: CreateRecapInput, deps: RecapDeps): Pro
     languagesByRepo: github.languagesByRepo,
   });
 
-  const persona = await writePersona(github.login, input.year, stats, process.env);
+  const persona = await writePersona(github.login, cacheYear, stats, process.env);
 
   const recap: Recap = {
     slug: makeSlug(),
     username: github.login,
-    year: input.year,
+    year: cacheYear,
     avatarUrl: github.avatarUrl,
     displayName: github.name,
     stats,

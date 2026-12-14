@@ -15,7 +15,7 @@ function sampleRecap(): Recap {
       totalContributions: 10,
       activeDays: 2,
       reposTouched: 1,
-      busiestMonth: { month: 0, label: "January", contributions: 10 },
+      busiestMonth: { key: "2026-01", month: 0, label: "January", contributions: 10 },
       monthlyContributions: [],
       busiestDay: { date: "2026-01-02", contributions: 6 },
       longestStreak: { days: 2, start: "2026-01-01", end: "2026-01-02" },
@@ -45,8 +45,13 @@ describe("cached recap", () => {
     const generatePersona = vi.fn();
 
     const result = await createRecap(
-      { username: "octocat", year: 2026 },
-      { repository, fetchGitHub, generatePersona },
+      { username: "octocat" },
+      {
+        repository,
+        fetchGitHub,
+        generatePersona,
+        now: () => new Date("2026-12-14T12:00:00Z"),
+      },
     );
 
     expect(result).toBe(saved);
@@ -84,7 +89,7 @@ describe("cached recap", () => {
     });
 
     const result = await createRecap(
-      { username: "octocat", year: 2026 },
+      { username: "octocat" },
       {
         repository,
         fetchGitHub,
@@ -94,6 +99,11 @@ describe("cached recap", () => {
     );
 
     expect(fetchGitHub).toHaveBeenCalledOnce();
+    expect(fetchGitHub.mock.calls[0].slice(0, 3)).toEqual([
+      "octocat",
+      new Date("2025-12-14T12:00:00Z"),
+      new Date("2026-12-14T12:00:00Z"),
+    ]);
     expect(generatePersona).toHaveBeenCalledOnce();
     expect(repository.insert).toHaveBeenCalledOnce();
     expect(result.stats.activeDays).toBe(2);
