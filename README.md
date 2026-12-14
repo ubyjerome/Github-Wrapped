@@ -30,7 +30,7 @@ cp .env.example .env
 | --- | --- | --- |
 | `GITHUB_TOKEN` or `GITHUB_FG_TOKEN` | server only | Fine-grained GitHub token with read access to public data (a classic token with `read:user` also works). Set one of the two names. |
 | `OPENAI_API_KEY`, `OPENAI_BASE_URL` | server only | Injected automatically by Netlify AI Gateway into Netlify Functions, and locally by the Netlify Vite plugin when the project is linked. The OpenAI client reads them with no arguments, and the base URL routes the request through AI Gateway. Do not set your own values on Netlify, because Netlify does not override values you set yourself. |
-| `NETLIFY_AI_GATEWAY_KEY`, `NETLIFY_AI_GATEWAY_URL` | server only | Always injected by Netlify AI Gateway. Listed in `.env.example` for reference. The code does not need them because it uses the official OpenAI client. |
+| `NETLIFY_AI_GATEWAY_KEY`, `NETLIFY_AI_GATEWAY_URL` | server only | Always injected by Netlify AI Gateway. The code uses them only as a fallback if the provider variables above are missing or shadowed by user-set values. |
 | `AI_MODEL` | server only | Optional AI Gateway model id for the persona. Defaults to `gpt-5.4-mini`, which AI Gateway serves directly. |
 
 Netlify Blobs needs no environment variables and no provisioning step. The `recaps` store is created automatically on first write, and the Netlify Vite plugin emulates it locally.

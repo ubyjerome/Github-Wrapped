@@ -7,6 +7,14 @@ const DEFAULT_MODEL = "gpt-5.4-mini";
 
 interface GatewayConfig {
   model: string;
+  // Set only on the explicit gateway path below. On the default path the
+  // OpenAI client reads the injected provider variables itself.
+  apiKey?: string;
+  baseURL?: string;
+}
+
+function presence(env: NodeJS.ProcessEnv, name: string): string {
+  return `${name}=${env[name] ? "present" : "absent"}`;
 }
 
 function readGatewayConfig(env: NodeJS.ProcessEnv): GatewayConfig {
@@ -15,14 +23,39 @@ function readGatewayConfig(env: NodeJS.ProcessEnv): GatewayConfig {
   // gateway. Do not set your own values for these variables on Netlify,
   // because Netlify does not override values you set yourself.
   // See https://docs.netlify.com/build/ai-gateway/overview
-  if (!env.OPENAI_API_KEY || !env.OPENAI_BASE_URL) {
-    console.error(
-      "[github-wrapped] AI Gateway environment is missing. OPENAI_API_KEY and OPENAI_BASE_URL are injected automatically by Netlify AI Gateway in Netlify Functions, and locally by the Netlify Vite plugin when the project is linked to a Netlify site that has had a production deploy.",
-    );
-    throw errors.aiUnavailable();
-  }
   const model = env.AI_MODEL || DEFAULT_MODEL;
-  return { model };
+
+  if (env.OPENAI_API_KEY && env.OPENAI_BASE_URL) {
+    return { model };
+  }
+
+  // The provider variables can be shadowed by user-set values on Netlify,
+  // in which case Netlify does not inject its own. NETLIFY_AI_GATEWAY_KEY
+  // and NETLIFY_AI_GATEWAY_URL are always injected and never collide with
+  // user-set variables, so pass them to the client explicitly as a fallback.
+  if (env.NETLIFY_AI_GATEWAY_KEY && env.NETLIFY_AI_GATEWAY_URL) {
+    console.warn(
+      "[github-wrapped] OPENAI_API_KEY or OPENAI_BASE_URL is missing, using the explicit NETLIFY_AI_GATEWAY_KEY and NETLIFY_AI_GATEWAY_URL variables instead. Remove any user-set OPENAI_API_KEY or OPENAI_BASE_URL on Netlify so the gateway can inject its own values.",
+    );
+    return {
+      model,
+      apiKey: env.NETLIFY_AI_GATEWAY_KEY,
+      baseURL: env.NETLIFY_AI_GATEWAY_URL,
+    };
+  }
+
+  console.error(
+    "[github-wrapped] AI Gateway environment is missing. No gateway variables were injected into this function. Check that AI features are enabled for the Netlify team, that the team is on a credit-based plan, and that no user-set OPENAI_API_KEY or OPENAI_BASE_URL is shadowing injection. Presence only, no values:",
+    [
+      presence(env, "OPENAI_API_KEY"),
+      presence(env, "OPENAI_BASE_URL"),
+      presence(env, "NETLIFY_AI_GATEWAY_KEY"),
+      presence(env, "NETLIFY_AI_GATEWAY_URL"),
+      presence(env, "ANTHROPIC_API_KEY"),
+      presence(env, "ANTHROPIC_BASE_URL"),
+    ].join(" "),
+  );
+  throw errors.aiUnavailable();
 }
 
 function statsForPrompt(stats: RecapStats): Record<string, unknown> {
@@ -75,10 +108,14 @@ async function requestPersona(
   system: string,
   userPrompt: string,
 ): Promise<unknown> {
-  // No arguments: the official OpenAI client reads the OPENAI_API_KEY and
-  // OPENAI_BASE_URL that Netlify AI Gateway injects, so the request goes
-  // through the gateway instead of directly to a provider.
-  const client = new OpenAI();
+  // Default path, no arguments: the official OpenAI client reads the
+  // OPENAI_API_KEY and OPENAI_BASE_URL that Netlify AI Gateway injects, so
+  // the request goes through the gateway instead of directly to a provider.
+  // Fallback path: the explicit gateway key and URL from readGatewayConfig.
+  const client =
+    config.apiKey && config.baseURL
+      ? new OpenAI({ apiKey: config.apiKey, baseURL: config.baseURL })
+      : new OpenAI();
   const completion = await client.chat.completions.create({
     model: config.model,
     temperature: 0.8,

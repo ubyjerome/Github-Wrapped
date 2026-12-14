@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const create = vi.fn();
+const constructed = vi.fn();
 
 vi.mock("openai", () => ({
   default: class {
     chat = { completions: { create } };
-    constructor(public options: unknown) {}
+    constructor(public options?: unknown) {
+      constructed(options);
+    }
   },
 }));
 
@@ -42,7 +45,10 @@ function completion(content: unknown) {
 }
 
 describe("generatePersona", () => {
-  beforeEach(() => create.mockReset());
+  beforeEach(() => {
+    create.mockReset();
+    constructed.mockReset();
+  });
   afterEach(() => vi.clearAllMocks());
 
   it("returns the persona when the first response is valid", async () => {
@@ -74,6 +80,22 @@ describe("generatePersona", () => {
       code: "AI_INVALID_OUTPUT",
     });
     expect(create).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses the explicit gateway variables when the provider variables are missing", async () => {
+    create.mockResolvedValueOnce(completion(good));
+    const gatewayEnv = {
+      NETLIFY_AI_GATEWAY_KEY: "gateway-key",
+      NETLIFY_AI_GATEWAY_URL: "http://gateway.test",
+    } as NodeJS.ProcessEnv;
+
+    const persona = await generatePersona("octocat", 2026, stats, gatewayEnv);
+
+    expect(persona.personaName).toBe("The Steady Builder");
+    expect(constructed).toHaveBeenCalledWith({
+      apiKey: "gateway-key",
+      baseURL: "http://gateway.test",
+    });
   });
 
   it("throws an AI_UNAVAILABLE setup error when the gateway env is missing", async () => {
